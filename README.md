@@ -53,6 +53,8 @@ Gas is not counted. What this says:
   bot's counterparty, so much of the fee is paid for by being traded against.
 - Centring the range on the reference-adjusted price helped with narrow ranges and hurt with wide
   ones. It is a design choice, not a demonstrated edge.
+- A one-sided variant (asks only above the fair price, bids only below it) ended level with holding
+  (47.48 and 47.27), but moved its range 50 to 312 times, which gas would eat.
 
 So this is not a profitable strategy on this pool today. It shows a structure: an agent that takes
 the maker side inside limits it cannot override, and a way to measure honestly what that earns.

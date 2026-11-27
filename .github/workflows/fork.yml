@@ -1,0 +1,20 @@
+name: fork
+# Runs the contracts against the real HSKSwap pool on a fork of HSK Chain mainnet. Read-only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["test/fork/**", "src/**", ".github/workflows/fork.yml"]
+permissions:
+  contents: read
+jobs:
+  fork:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test --match-path "test/fork/*" --fork-url https://mainnet.hsk.xyz -vvv
