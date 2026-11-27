@@ -32,14 +32,30 @@ earns the fee other traders pay, and moves the range when the market leaves it.
 3. It opens a range around the fair price, and moves it when the market has left the range or the
    fair price has drifted from its centre.
 
-Quoting where the price is going, rather than where it is, keeps the range from being sold through
-on the way there.
-
 ## Honest numbers
 
-Over the 45 days to 2026-11-27 the whole pool earned about 4.7 USDT of fees per day on roughly
-1,580 USDT of daily volume. A vault of 50 USDT earns cents. The project demonstrates a structure:
-an agent that is paid the fee instead of paying it, inside limits it cannot override.
+`research/lp_backtest.py` replays every swap of the 41.5 days to 2026-11-27 against a 50 USDT
+position run by the agent's rules. The price fell about 16% over that period.
+
+| | Ended at (USDT) | Fees earned | Rebalancing cost | Range moves |
+| --- | --- | --- | --- | --- |
+| Hold the starting inventory | 47.44 | | | |
+| Range around the fair price, at least ±1.2% | 46.94 | 1.14 | 0.49 | 84 |
+| Range around the pool price, at least ±1.2% | 46.62 | 1.40 | 0.70 | 19 |
+| Range around the fair price, at least ±3% | 46.59 | 0.60 | 0.26 | 14 |
+| Range around the pool price, at least ±3% | 47.01 | 0.75 | 0.27 | 8 |
+
+Gas is not counted. What this says:
+
+- The agent did earn fees, between 1.2% and 2.8% of capital in six weeks.
+- It still ended 0.4 to 0.9 USDT behind simply holding. One bot makes 95% of this pool's swaps, and
+  it trades when the pool is mispriced against a reference venue. A liquidity provider is that
+  bot's counterparty, so much of the fee is paid for by being traded against.
+- Centring the range on the reference-adjusted price helped with narrow ranges and hurt with wide
+  ones. It is a design choice, not a demonstrated edge.
+
+So this is not a profitable strategy on this pool today. It shows a structure: an agent that takes
+the maker side inside limits it cannot override, and a way to measure honestly what that earns.
 
 ## Run the tests
 

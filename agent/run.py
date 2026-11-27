@@ -10,9 +10,8 @@ other traders pay. Each cycle it:
      or the fair price has drifted away from its centre;
   4. writes a snapshot to data/ledger.json for the dashboard.
 
-Quoting around the reference price instead of the pool's own (often stale) price is the point:
-when the pool is about to be pushed toward the reference, liquidity already sits where the price
-is going instead of being picked off on the way there.
+Centring on the reference-adjusted price is a design choice, not a proven edge: on 41.5 days of
+pool history it helped with narrow ranges and hurt with wide ones (research/lp_backtest.py).
 
 Reads use plain JSON-RPC. Transactions are signed and sent by Foundry's `cast`, with the key taken
 from the AGENT_KEY environment variable. The agent key can never withdraw from the vault.

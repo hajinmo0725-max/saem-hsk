@@ -1,0 +1,22 @@
+{
+  "rpc": "https://mainnet.hsk.xyz",
+  "chainId": 177,
+  "gasPriceWei": 500001000000,
+  "pool": "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC",
+  "token0": "0xb210d2120d57b758ee163cffb43e73728c471cf1",
+  "token1": "0xf1b50ed67a9e2cc94ad3c477779e2d4cbfff9029",
+  "fee": 3000,
+  "tickSpacing": 60,
+  "poolFactory": "0x972ca9d1662f5e029cd18327d29026532e84c742",
+  "liquidity": 1475813786831558685,
+  "sqrtPriceX96": 22319080732749507915715,
+  "tick": -301664,
+  "observationIndex": 18,
+  "observationCardinality": 240,
+  "observationCardinalityNext": 240,
+  "slot0Words": 7,
+  "routerFactory": "0x972ca9d1662f5e029cd18327d29026532e84c742",
+  "npmFactory": "0x972ca9d1662f5e029cd18327d29026532e84c742",
+  "routerHasExactInputSingle02": true,
+  "expectedFactory": "0x972ca9d1662f5e029cd18327d29026532e84c742"
+}
