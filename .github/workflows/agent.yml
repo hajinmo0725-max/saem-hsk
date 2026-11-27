@@ -1,12 +1,20 @@
 name: agent
 # One agent cycle: keep one liquidity range placed around the fair price.
+# Scheduled runs on GitHub can be late or missing, so each run also starts the next one: it waits
+# until the next cycle is due and then dispatches this workflow again.
 # Does nothing until deployments/mainnet.json exists. Needs the repository secret AGENT_KEY.
 on:
   schedule:
     - cron: "13,33,53 * * * *"
   workflow_dispatch:
+    inputs:
+      selftest:
+        description: Check that a run can start the next one (no deployment needed)
+        type: boolean
+        default: false
 permissions:
   contents: write
+  actions: write
 concurrency: agent
 jobs:
   cycle:
@@ -33,3 +41,16 @@ jobs:
           git commit -m "ledger: agent cycle"
           git pull --rebase
           git push
+      - name: Start the next run when the next cycle is due
+        if: always() && (steps.dep.outputs.ready == 'true' || inputs.selftest == true)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CYCLE_OK: ${{ job.status == 'success' }}
+          SELFTEST: ${{ inputs.selftest == true }}
+        run: |
+          WAIT=1200
+          if [ "$CYCLE_OK" != "true" ]; then WAIT=1800; fi
+          if [ "$SELFTEST" = "true" ]; then WAIT=5; fi
+          echo "next run in $WAIT s"
+          sleep "$WAIT"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/agent.yml/dispatches" -f ref=main

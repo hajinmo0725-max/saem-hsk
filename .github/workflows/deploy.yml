@@ -18,6 +18,7 @@ on:
         required: true
 permissions:
   contents: write
+  actions: write
 concurrency: deploy
 jobs:
   deploy:
@@ -64,6 +65,10 @@ jobs:
           git commit -m "deploy: RangeVault on HSK Chain mainnet"
           git pull --rebase
           git push
+      - name: Start the agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/agent.yml/dispatches" -f ref=main
       - name: Verify source on Blockscout (best effort)
         continue-on-error: true
         run: |
