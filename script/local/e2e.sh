@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 PORT=${PORT:-8549}
 export HSK_RPC="http://127.0.0.1:$PORT"
 LOG=$(mktemp)
-export DATA_DIR=$(mktemp -d)
+export DATA_DIR=${DATA_DIR:-$(mktemp -d)}
 anvil --port "$PORT" --chain-id 31337 >"$LOG" 2>&1 &
 ANVIL=$!
 trap 'kill $ANVIL 2>/dev/null || true' EXIT

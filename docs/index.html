@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saem: an agent that quotes liquidity instead of taking it</title>
+<style>
+:root{--surface:#fff;--panel:#f6f6f4;--text:#191919;--text2:#666;--grid:#e7e7e7;--s1:#257de0;--s2:#f47230;--s3:#00b894;--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d;--line:#d9d9d6}
+@media (prefers-color-scheme:dark){:root{--surface:#191919;--panel:#222;--text:#efefef;--text2:#9c9c9c;--grid:#303030;--s1:#338ced;--s2:#e76624;--s3:#00a888;--line:#3a3a3a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 20px 64px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:40px 0 10px}
+p{margin:6px 0}.muted{color:var(--text2)}a{color:inherit}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.tile{background:var(--panel);border-radius:8px;padding:12px 14px}
+.tile b{display:block;font-size:22px;font-weight:650;margin-top:2px}.tile span{font-size:12.5px;color:var(--text2)}
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin:6px 0}.legend i{width:14px;height:3px;border-radius:2px;display:inline-block;vertical-align:middle;margin-right:6px}
+.chart{position:relative}svg{width:100%;height:auto;display:block}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12.5px;display:none;min-width:190px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--grid)}th:first-child,td:first-child{text-align:left}th{color:var(--text2);font-weight:500}
+details{margin:8px 0}summary{cursor:pointer;color:var(--text2);font-size:13px}
+.chat{background:var(--panel);border-radius:8px;padding:12px}.log{max-height:300px;overflow:auto;font-size:14px}
+.msg{margin:8px 0;white-space:pre-wrap}.msg.me{color:var(--text2)}.msg.me:before{content:"› "}
+.row{display:flex;gap:8px;margin-top:8px}input{flex:1;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);font:inherit}
+button{padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer}
+code{font:12.5px ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+ol{padding-left:20px;margin:6px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Saem 샘</h1>
+<p class="muted">An agent on HSK Chain that places one concentrated-liquidity range on HSKSwap and earns the fee other traders pay, inside limits it cannot override.</p>
+<p><span class="badge" id="stage"><span class="dot" style="background:var(--text2)"></span>loading</span> <span class="muted" id="where"></span></p>
+
+<h2>Live position</h2>
+<p class="muted" id="liveNote">Reading the record published by the agent.</p>
+<div class="tiles" id="tiles"></div>
+
+<h2>What the strategy would have done on real swaps</h2>
+<p class="muted" id="btNote"></p>
+<div class="legend" id="legend"></div>
+<div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+<p class="muted" style="font-size:13px">Vertical axis: value of a 50 USDT start, in USDT at the pool price. Gas is not counted.</p>
+<div style="overflow:auto"><table id="variants"></table></div>
+<p class="muted">The agent earned fees, and still ended slightly behind simply holding. One bot makes 95% of this pool's swaps and trades when the pool is mispriced; a liquidity provider is its counterparty. This is not a profitable strategy on this pool today. It shows the structure and an honest way to measure it.</p>
+
+<h2>What the vault enforces</h2>
+<ol>
+<li>One range at a time, with bounded width, placed near the pool's TWAP.</li>
+<li>No adding liquidity or swapping when the spot price has been pushed away from the TWAP.</li>
+<li>Caps on deployed value and on each rebalancing swap, under a ceiling fixed at deployment.</li>
+<li>A daily loss limit, a cooldown, and a stop price anyone can trigger.</li>
+<li>Closing the range always works, also while paused. The agent can never withdraw.</li>
+</ol>
+
+<h2>Ask · 물어보기</h2>
+<div class="chat">
+<div class="log" id="log"></div>
+<div class="row"><input id="q" placeholder="status · 수수료 얼마 벌었어? · 한도 30 USDT로 · pause" autocomplete="off"><button id="send">Send</button></div>
+</div>
+<p class="muted" style="font-size:13px">Answers come from the published record, with no language model behind this box. A change request produces a transaction for the owner's wallet to sign; nothing changes without that signature.</p>
+<p class="muted" style="font-size:13px"><a href="https://github.com/hajinmo0725-max/saem-hsk">Source and tests</a> · HSK Chain Horizon Hackathon Seoul · not audited</p>
+</main>
+<script>
+const RAW='https://raw.githubusercontent.com/hajinmo0725-max/saem-hsk/main/';
+const $=id=>document.getElementById(id);
+const usd=x=>(x/1e6).toFixed(2)+' USDT', price=t=>(Math.pow(1.0001,t)*1e12).toFixed(5);
+let L=null,B=null;
+function tile(label,value){return `<div class="tile"><span>${label}</span><b>${value}</b></div>`}
+function showLive(){
+  if(!L){$('stage').innerHTML='<span class="dot" style="background:var(--text2)"></span>Not deployed yet';
+    $('liveNote').textContent='The vault is not on mainnet yet, or the agent has not published a record. The backtest below uses real pool history.';return}
+  const s=L.state,p=s.position,open=p.tokenId>0;
+  $('stage').innerHTML=s.paused?'<span class="dot" style="background:var(--crit)"></span>Paused':open?`<span class="dot" style="background:var(${s.inRange?'--good':'--warn'})"></span>${s.inRange?'Range open, earning':'Range open, price outside it'}`:'<span class="dot" style="background:var(--text2)"></span>No range open';
+  $('where').innerHTML=`vault <a href="https://hsk.blockscout.com/address/${s.vault}"><code>${s.vault.slice(0,10)}…</code></a> · updated ${new Date(L.updatedAt*1000).toLocaleString()}`;
+  $('liveNote').textContent=open?`Quoting from ${price(p.tickLower)} to ${price(p.tickUpper)} USDT per HSK. Pool TWAP is ${price(L.market.twapTick)}.`:'No liquidity is placed right now.';
+  $('tiles').innerHTML=tile('Vault value',usd(s.nav))+tile('Fees collected (USDT)',(s.feesBase/1e6).toFixed(4))+tile('Fees collected (WHSK)',(s.feesAsset/1e18).toFixed(3))+
+    tile('Reference gap',L.market.gap==null?'n/a':(L.market.gap/100).toFixed(2)+'%')+tile('Swaps in the pool, last day',L.market.swapsLastDay);
+}
+function showBacktest(){
+  if(!B)return;const r=B.runs[0],ser=r.series,n=ser.length;
+  $('btNote').textContent=`Every swap of the WHSK/USDT pool over ${r.days} days to ${new Date(ser[n-1][0]*1000).toISOString().slice(0,10)}, replayed against a ${B.capitalUsdt} USDT position run by the agent's rules. The price fell about 16% in that period.`;
+  const NAMES=['Range strategy','Holding the starting inventory'],COL=['--s1','--s2'];
+  $('legend').innerHTML=NAMES.map((a,k)=>`<span><i style="background:var(${COL[k]})"></i>${a}</span>`).join('');
+  const W=940,H=320,m={l:46,r:170,t:14,b:30},vals=ser.flatMap(d=>[d[1],d[2]]),lo=Math.floor(Math.min(...vals)),hi=Math.ceil(Math.max(...vals));
+  const x=i=>m.l+(W-m.l-m.r)*i/(n-1),y=v=>m.t+(H-m.t-m.b)*(1-(v-lo)/(hi-lo));let g='';
+  for(let v=lo;v<=hi;v++)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--text2)">${v}</text>`;
+  for(let i=0;i<n;i+=Math.ceil(n/6))g+=`<text x="${x(i)}" y="${H-10}" text-anchor="middle" font-size="11" fill="var(--text2)">${new Date(ser[i][0]*1000).toISOString().slice(5,10)}</text>`;
+  [1,2].forEach((c,k)=>{g+=`<path d="${ser.map((d,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(d[c]).toFixed(1)).join('')}" fill="none" stroke="var(${COL[k]})" stroke-width="2" stroke-linejoin="round"/>`});
+  const e1=y(ser[n-1][1]),e2=y(ser[n-1][2]),gap=Math.abs(e1-e2)<14?(e1<e2?-7:7):0;
+  g+=`<text x="${W-m.r+8}" y="${e1+4+gap}" font-size="12" fill="var(--text)">Range strategy ${ser[n-1][1].toFixed(2)}</text><text x="${W-m.r+8}" y="${e2+4-gap}" font-size="12" fill="var(--text)">Holding ${ser[n-1][2].toFixed(2)}</text>`;
+  g+=`<line id="xh" y1="${m.t}" y2="${H-m.b}" stroke="var(--text2)" stroke-dasharray="3 3" visibility="hidden"/>`;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('role','img');
+  svg.setAttribute('aria-label','Value of the range strategy and of holding over time');svg.innerHTML=g;$('chart').appendChild(svg);
+  const tip=$('tip'),xh=svg.querySelector('#xh');
+  svg.addEventListener('mousemove',e=>{const b=svg.getBoundingClientRect(),px=(e.clientX-b.left)*W/b.width,i=Math.max(0,Math.min(n-1,Math.round((px-m.l)/(W-m.l-m.r)*(n-1))));
+    xh.setAttribute('x1',x(i));xh.setAttribute('x2',x(i));xh.setAttribute('visibility','visible');
+    tip.innerHTML=`<b>${new Date(ser[i][0]*1000).toISOString().slice(0,16).replace('T',' ')} UTC</b><br><span class="dot" style="background:var(--s1)"></span> Range strategy: ${ser[i][1].toFixed(2)}<br><span class="dot" style="background:var(--s2)"></span> Holding: ${ser[i][2].toFixed(2)}`;
+    tip.style.display='block';tip.style.left=Math.min(b.width-230,(x(i)/W)*b.width+12)+'px';tip.style.top='10px'});
+  svg.addEventListener('mouseleave',()=>{tip.style.display='none';xh.setAttribute('visibility','hidden')});
+  const LAB=['Around the fair price, at least ±1.2% (the agent)','Around the pool price, at least ±1.2%','Around the fair price, at least ±3%','Around the pool price, at least ±3%','One-sided, at least ±1.2%','One-sided, at least ±3%'];
+  $('variants').innerHTML='<tr><th>Variant</th><th>Ended at</th><th>Holding</th><th>Fees earned</th><th>Rebalancing cost</th><th>Range moves</th><th>Time in range</th></tr>'+
+    B.runs.map((v,k)=>`<tr><td>${LAB[k]||k}</td><td>${v.finalNav.toFixed(2)}</td><td>${v.holdNav.toFixed(2)}</td><td>${v.feesEarned.toFixed(2)}</td><td>${v.rebalanceCost.toFixed(2)}</td><td>${v.reranges}</td><td>${(v.timeInRange*100).toFixed(0)}%</td></tr>`).join('');
+}
+const word=n=>BigInt.asUintN(256,BigInt(n)).toString(16).padStart(64,'0');
+const encPolicy=p=>'0x50bdaff5'+[p.twapWindow,p.minActionInterval,p.minWidthTicks,p.maxWidthTicks,p.maxOffsetTicks,p.maxDeviationTicks,p.maxSlippageBps,p.maxDailyLossBps,p.maxDeployBase,p.maxSwapBase].map(word).join('');
+function say(text,cls){const d=document.createElement('div');d.className='msg '+(cls||'');d.textContent=text;$('log').appendChild(d);$('log').scrollTop=1e9;return d}
+function propose(ko,text,data){const d=say(text+'\n');const c=document.createElement('code');c.textContent=data;d.appendChild(c);
+  const b=document.createElement('button');b.textContent=ko?'소유자 지갑으로 서명':'Sign with the owner wallet';b.style.marginTop='6px';b.style.display='block';
+  b.onclick=async()=>{try{if(!window.ethereum)throw Error(ko?'브라우저 지갑이 없음':'no browser wallet found');
+    const [from]=await ethereum.request({method:'eth_requestAccounts'});if(await ethereum.request({method:'eth_chainId'})!=='0xb1')throw Error(ko?'지갑을 HSK Chain(177)으로 바꿔야 함':'switch the wallet to HSK Chain (177)');
+    if(from.toLowerCase()!==L.state.owner.toLowerCase())throw Error(ko?'이 지갑은 소유자가 아님':'this wallet is not the owner');
+    const h=await ethereum.request({method:'eth_sendTransaction',params:[{from,to:L.state.vault,data}]});say((ko?'전송됨: ':'sent: ')+h)}catch(e){say((ko?'실패: ':'failed: ')+e.message)}};
+  d.appendChild(b)}
+function answer(q){
+  const ko=/[가-힣]/.test(q),t=q.toLowerCase(),num=(t.match(/(\d+(\.\d+)?)/)||[])[1];
+  if(/(profit|수익|벌|돈)/.test(t)&&!L)return say(ko?'아직 메인넷 기록이 없음. 과거 41.5일 검증에서는 50 USDT로 수수료 1.14 USDT를 벌었지만, 그냥 들고 있던 것보다 0.49 USDT 적게 남았음.':'There is no mainnet record yet. On 41.5 days of history a 50 USDT position earned 1.14 USDT of fees and still ended 0.49 USDT behind holding.');
+  if(!L)return say(ko?'아직 메인넷 기록이 없음. 금고가 배포되고 에이전트가 첫 구간을 열면 여기서 답할 수 있음.':'There is no mainnet record yet. Once the vault is deployed and the agent has opened its first range I can answer from it.');
+  const s=L.state,p=s.policy,pos=s.position;
+  if(/pause|멈춰|정지|중지/.test(t))return propose(ko,ko?'금고를 일시정지함. 정지 중에는 새 구간을 열거나 스왑할 수 없고, 구간 회수는 계속 가능함.':'This pauses the vault. No new range or swap while paused; closing the range still works.','0x16c38b3c'+word(1));
+  if(/resume|unpause|재개|다시 시작/.test(t))return propose(ko,ko?'일시정지를 푸는 트랜잭션임.':'This lifts the pause.','0x16c38b3c'+word(0));
+  if(num&&/(한도|size|cap|deploy|규모|사이즈)/.test(t))return propose(ko,ko?`구간에 넣을 수 있는 금액 상한을 ${num} USDT로 바꿈 (현재 ${usd(p.maxDeployBase)}). 배포 때 고정된 최대치를 넘으면 컨트랙트가 거부함.`:`Sets the ceiling on value placed in a range to ${num} USDT (now ${usd(p.maxDeployBase)}). The contract rejects anything above the cap fixed at deployment.`,encPolicy({...p,maxDeployBase:Math.round(num*1e6),maxSwapBase:Math.min(p.maxSwapBase,Math.round(num*1e6))}));
+  if(num&&/(cooldown|쿨다운|간격|interval|frequency|빈도|주기)/.test(t))return propose(ko,ko?`구간을 다시 여는 최소 간격을 ${num}분으로 바꿈 (현재 ${p.minActionInterval/60}분).`:`Sets the minimum gap between range openings to ${num} minutes (now ${p.minActionInterval/60}).`,encPolicy({...p,minActionInterval:Math.round(num*60)}));
+  if(num&&/(loss|손실|risk|위험)/.test(t))return propose(ko,ko?`하루 손실 한도를 ${num}%로 바꿈 (현재 ${p.maxDailyLossBps/100}%).`:`Sets the daily loss limit to ${num}% (now ${p.maxDailyLossBps/100}%).`,encPolicy({...p,maxDailyLossBps:Math.round(num*100)}));
+  if(/(asset|자산|종목|코인|token)/.test(t))return say(ko?'이 금고는 배포할 때 정한 WHSK/USDT 풀 하나에만 유동성을 넣음. 다른 자산은 금고를 새로 배포해야 함.':'This vault provides liquidity to one pool only, WHSK/USDT, fixed at deployment. Another asset needs another vault.');
+  if(/(fee|수수료|profit|수익|벌|p&l|pnl)/.test(t))return say(ko?`지금까지 회수한 수수료는 ${(s.feesBase/1e6).toFixed(4)} USDT와 ${(s.feesAsset/1e18).toFixed(3)} WHSK임. 열려 있는 구간에 쌓인 수수료는 회수할 때 더해짐. 금고 가치는 ${usd(s.nav)}이고, 입출금 내역이 이 기록에 없어서 수익률은 계산하지 않음.`:`Fees collected so far: ${(s.feesBase/1e6).toFixed(4)} USDT and ${(s.feesAsset/1e18).toFixed(3)} WHSK. Fees in the open range are added when it is closed. The vault is worth ${usd(s.nav)}; deposits are not in this record, so I do not compute a return.`);
+  say(ko?`${pos.tokenId>0?`구간 ${price(pos.tickLower)}~${price(pos.tickUpper)} USDT, ${s.inRange?'가격이 구간 안에 있음':'가격이 구간 밖에 있음'}`:'열린 구간 없음'}. 금고 가치 ${usd(s.nav)}, 풀 TWAP ${price(L.market.twapTick)}.\n바꿀 수 있는 것: 한도, 재개설 간격, 하루 손실 한도, 일시정지.`:`${pos.tokenId>0?`Range ${price(pos.tickLower)} to ${price(pos.tickUpper)} USDT, price ${s.inRange?'inside':'outside'} it`:'No range open'}. Vault value ${usd(s.nav)}, pool TWAP ${price(L.market.twapTick)}.\nYou can ask to change: size, reopening interval, daily loss limit, pause.`)}
+function ask(){const q=$('q').value.trim();if(!q)return;say(q,'me');$('q').value='';answer(q)}
+$('send').onclick=ask;$('q').addEventListener('keydown',e=>{if(e.key==='Enter')ask()});
+fetch(new URLSearchParams(location.search).get('ledger')||RAW+'data/ledger.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{L=j;showLive()});
+fetch('data/lp_backtest.json').then(r=>r.json()).then(j=>{B=j;showBacktest()}).catch(()=>{$('btNote').textContent='Backtest data is not available.'});
+</script>
+</body>
+</html>

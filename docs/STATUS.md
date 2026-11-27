@@ -9,7 +9,8 @@
 - 배포 스크립트(`script/Deploy.s.sol`)와 에이전트(`agent/run.py`)가 완료되었다.
 - 로컬 체인에서 실제 Uniswap V3 코드로 전체 흐름을 검증했다 (`script/local/e2e.sh`).
 - 메인넷 배포는 사용자가 `deploy` 워크플로를 실행해야 진행된다. 필요한 시크릿은 `DEPLOYER_KEY`와 `AGENT_KEY`다.
-- 대시보드는 아직 만들지 않았다.
+- 실제 HSKSwap 풀과 포지션 매니저를 대상으로 한 메인넷 포크 검증을 통과했다 (워크플로 `fork`).
+- 대시보드와 한국어·영어 대화창을 만들었다 (`docs/index.html`). GitHub Pages는 사용자가 켜야 한다.
 
 ## 수익에 대한 사실
 
