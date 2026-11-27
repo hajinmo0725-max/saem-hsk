@@ -1,0 +1,35 @@
+name: agent
+# One agent cycle: keep one liquidity range placed around the fair price.
+# Does nothing until deployments/mainnet.json exists. Needs the repository secret AGENT_KEY.
+on:
+  schedule:
+    - cron: "13,33,53 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: agent
+jobs:
+  cycle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is there a deployment?
+        id: dep
+        run: test -f deployments/mainnet.json && echo "ready=true" >> "$GITHUB_OUTPUT" || echo "no deployment yet"
+      - uses: foundry-rs/foundry-toolchain@v1
+        if: steps.dep.outputs.ready == 'true'
+      - name: Run one cycle
+        if: steps.dep.outputs.ready == 'true'
+        env:
+          AGENT_KEY: ${{ secrets.AGENT_KEY }}
+        run: python3 agent/run.py
+      - name: Commit the ledger
+        if: steps.dep.outputs.ready == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data || true
+          git diff --cached --quiet && exit 0
+          git commit -m "ledger: agent cycle"
+          git pull --rebase
+          git push

@@ -1,0 +1,71 @@
+name: deploy
+# Deploys RangeVault to HSK Chain mainnet. Run it by hand from the Actions tab.
+# Needs the repository secret DEPLOYER_KEY (a wallet holding a little HSK for gas).
+on:
+  workflow_dispatch:
+    inputs:
+      agent_address:
+        description: Agent wallet address (0x...). Must differ from the deployer.
+        required: true
+      owner_address:
+        description: Owner address. Leave empty to use the deployer.
+        required: false
+      hard_cap_usdt:
+        description: Immutable ceiling on deployed value, in whole USDT
+        default: "50"
+      confirm:
+        description: Type mainnet to confirm
+        required: true
+permissions:
+  contents: write
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      HSK_RPC: https://mainnet.hsk.xyz
+    steps:
+      - name: Check confirmation
+        run: test "${{ inputs.confirm }}" = "mainnet"
+      - uses: actions/checkout@v4
+      - name: Refuse to deploy twice
+        run: test ! -f deployments/mainnet.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test
+      - name: Deploy
+        env:
+          DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
+          AGENT_ADDRESS: ${{ inputs.agent_address }}
+          OWNER_ADDRESS: ${{ inputs.owner_address }}
+          HARD_CAP_USDT: ${{ inputs.hard_cap_usdt }}
+        run: |
+          test -n "$DEPLOYER_KEY" || { echo "DEPLOYER_KEY secret is missing"; exit 1; }
+          test -n "$OWNER_ADDRESS" || unset OWNER_ADDRESS
+          GAS_PRICE=$(( $(cast gas-price --rpc-url "$HSK_RPC") * 5 / 4 ))
+          forge script script/Deploy.s.sol --rpc-url "$HSK_RPC" --broadcast --slow --legacy --with-gas-price "$GAS_PRICE" | tee deploy.log
+          VAULT=$(grep -E "^\s*RangeVault " deploy.log | awk '{print $NF}' | tail -1)
+          OWNER=$(grep -E "^\s*owner " deploy.log | awk '{print $NF}' | tail -1)
+          test -n "$VAULT"
+          test "$(cast code "$VAULT" --rpc-url "$HSK_RPC")" != "0x"
+          mkdir -p deployments
+          printf '{\n  "chainId": 177,\n  "vault": "%s",\n  "owner": "%s",\n  "agent": "%s",\n  "block": %s,\n  "commit": "%s"\n}\n' \
+            "$VAULT" "$OWNER" "$AGENT_ADDRESS" "$(cast block-number --rpc-url "$HSK_RPC")" "$GITHUB_SHA" > deployments/mainnet.json
+          cat deployments/mainnet.json
+          echo "VAULT=$VAULT" >> "$GITHUB_ENV"
+      - name: Record the deployment
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deployments/mainnet.json
+          git commit -m "deploy: RangeVault on HSK Chain mainnet"
+          git pull --rebase
+          git push
+      - name: Verify source on Blockscout (best effort)
+        continue-on-error: true
+        run: |
+          forge verify-contract "$VAULT" src/RangeVault.sol:RangeVault --chain-id 177 --rpc-url "$HSK_RPC" \
+            --verifier blockscout --verifier-url https://hsk.blockscout.com/api/ --guess-constructor-args --watch

@@ -2,7 +2,7 @@ name: test
 on:
   push:
     branches: [main]
-    paths-ignore: ["data/**", "docs/**", "**.md"]
+    paths-ignore: ["data/**", "docs/**", "deployments/**", "**.md"]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -19,3 +19,5 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
       - run: forge build --sizes
       - run: forge test -vv
+      - name: Agent end to end on a local chain
+        run: bash script/local/e2e.sh
