@@ -1,0 +1,11 @@
+{
+  "name": "saem-hsk",
+  "private": true,
+  "description": "HSK Chain Horizon Hackathon Seoul entry",
+  "scripts": { "test": "forge test -vv" },
+  "devDependencies": {
+    "@uniswap/v3-core": "1.0.1",
+    "@uniswap/v3-periphery": "1.4.4",
+    "@uniswap/swap-router-contracts": "1.3.1"
+  }
+}
