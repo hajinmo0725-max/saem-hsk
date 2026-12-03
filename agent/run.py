@@ -185,9 +185,11 @@ def reference_ticks(now_ts, horizon):
 # ----------------------------------------------------------------------------- transactions
 
 def send(vault, signature, *args):
-    key = os.environ.get("AGENT_KEY")
+    key = (os.environ.get("AGENT_KEY") or "").strip()
     if not key:
         raise RuntimeError("AGENT_KEY is not set")
+    if not key.startswith("0x"):
+        key = "0x" + key  # wallets often export keys without the prefix
     gas_price = int(int(rpc("eth_gasPrice", []), 16) * 1.25)
     cmd = ["cast", "send", vault, signature, *[str(a) for a in args], "--rpc-url", RPC, "--private-key", key,
            "--legacy", "--gas-price", str(gas_price), "--json"]

@@ -45,6 +45,9 @@ jobs:
           HARD_CAP_USDT: ${{ inputs.hard_cap_usdt }}
         run: |
           test -n "$DEPLOYER_KEY" || { echo "DEPLOYER_KEY secret is missing"; exit 1; }
+          # Wallets often export keys without the 0x prefix; accept both forms.
+          case "$DEPLOYER_KEY" in 0x*) ;; *) export DEPLOYER_KEY="0x$DEPLOYER_KEY" ;; esac
+          test "${#DEPLOYER_KEY}" -eq 66 || { echo "DEPLOYER_KEY must be 64 hex characters (with or without 0x)"; exit 1; }
           test -n "$OWNER_ADDRESS" || unset OWNER_ADDRESS
           GAS_PRICE=$(( $(cast gas-price --rpc-url "$HSK_RPC") * 5 / 4 ))
           forge script script/Deploy.s.sol --rpc-url "$HSK_RPC" --broadcast --slow --legacy --with-gas-price "$GAS_PRICE" | tee deploy.log
