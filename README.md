@@ -1,5 +1,7 @@
 # Saem (샘)
 
+한국어 설명서: [프로젝트 설명서](https://github.com/hajinmo0725-max/gongjeong-hsk/blob/main/docs/OVERVIEW.md) (두 프로젝트를 함께 설명한다)
+
 An agent that quotes liquidity on HSKSwap instead of taking it. Entry for the HSK Chain Horizon
 Hackathon · Seoul, Track 1 (AI Agent Trading).
 
